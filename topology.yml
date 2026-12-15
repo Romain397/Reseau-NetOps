@@ -8,7 +8,7 @@ topology:
     arista_ceos:
       image: ceos:4.36.1F
     linux:
-      image: ghcr.io/srl-labs/network-multitool:latest
+      image: ghcr.io/srl-labs/network-multitool@sha256:9bc1e46dd105a054bce724b6744200e951e8fdf4c17658912fbc54fd2e8a4b06
   nodes:
     p1:
       kind: arista_ceos
