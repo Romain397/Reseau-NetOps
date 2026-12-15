@@ -14,4 +14,17 @@ Le premier accès passe par la console locale des conteneurs. Le script `scripts
 
 Ansible lit directement `clab-netops/ansible-inventory.yml`. L’ancien inventaire à 15 entrées reste une référence d’adressage pour les VM et les contrôles de préparation. Le groupe `arista_ceos` hérite des paramètres HTTPS du dossier `playbooks/group_vars`. Le fichier de P1 dans `host_vars` identifie le futur réflecteur.
 
+## Deux intranets sur le même cœur
+
+Le playbook `ansible-playbook playbooks/vpn.yml` établit les trois sessions VPNv4 de P1, place les interfaces PE–CE dans leur VRF et lance les quatre sessions eBGP. P2 transporte les paquets sans participer au BGP. Les RD suivent la convention du dépôt. Le suffixe du RT identifie la filiale et la loopback du PE distingue les origines.
+
+| Site | VRF | RD | RT import et export | LAN annoncé |
+|---|---|---|---|---|
+| A Paris | TENANT_1 | 10.255.0.11:100 | 65000:100 | 10.10.10.0/24 |
+| A Avignon | TENANT_1 | 10.255.0.12:100 | 65000:100 | 10.10.20.0/24 |
+| B Paris | TENANT_2 | 10.255.0.11:200 | 65000:200 | 10.20.10.0/24 |
+| B Bordeaux | TENANT_2 | 10.255.0.13:200 | 65000:200 | 10.20.20.0/24 |
+
+Exemple observé sur PE-PAR avec `show ip route vrf TENANT_1` — la route 10.10.20.0/24 arrive par iBGP avec la loopback 10.255.0.12 comme prochain saut. Le label interne désigne la VRF de sortie, le label LDP extérieur conduit au PE d’Avignon. Les valeurs des labels peuvent changer après reconstruction. P1 voit les quatre préfixes dans `show bgp vpn-ipv4 detail`. Les deux hôtes parisiens ont joint leur site distant et le second passage du playbook VPN a donné zéro modification.
+
 Sur LAB, exporter `PATH="$HOME/.local/bin:$PATH"` et se placer dans `~/Reseau-NetOps`. À la création du lab, lancer `python3 scripts/bootstrap.py`. Pour vérifier à tout moment l’identité et la version des équipements, lancer `ansible-playbook playbooks/access.yml`. Un ping de gestion prouve le chemin IP. Cette lecture vérifie en plus TLS, l’authentification et l’exécution d’une commande EOS.

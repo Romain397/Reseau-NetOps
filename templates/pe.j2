@@ -1,0 +1,20 @@
+{% for s in local_sites %}
+vrf instance {{ s.tenant }}
+ip routing vrf {{ s.tenant }}
+interface {{ s.pe_interface }}
+   vrf {{ s.tenant }}
+   ip address {{ s.pe_ce[0] }}
+{% endfor %}
+router bgp {{ fabric.provider_as }}
+{% for s in local_sites %}
+{% set rt = fabric.tenants[s.tenant].rt %}
+{% set peer = s.pe_ce[1].split('/')[0] %}
+   vrf {{ s.tenant }}
+      rd {{ fabric.pes[node].loopback }}:{{ rt.split(':')[1] }}
+      route-target import vpn-ipv4 {{ rt }}
+      route-target export vpn-ipv4 {{ rt }}
+      router-id {{ fabric.pes[node].loopback }}
+      neighbor {{ peer }} remote-as {{ s.ce_as }}
+      address-family ipv4
+         neighbor {{ peer }} activate
+{% endfor %}

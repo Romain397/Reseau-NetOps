@@ -1,0 +1,17 @@
+{% set rr = reflector | default(false) %}
+{% set peers = fabric.pes if rr else {'p1': fabric.core.p1} %}
+router bgp {{ fabric.provider_as }}
+   router-id {{ (fabric.core | combine(fabric.pes))[node].loopback }}
+   no bgp default ipv4-unicast
+{% for peer in peers.values() %}
+   neighbor {{ peer.loopback }} remote-as {{ fabric.provider_as }}
+   neighbor {{ peer.loopback }} update-source Loopback0
+{% if rr %}
+   neighbor {{ peer.loopback }} route-reflector-client
+{% endif %}
+   neighbor {{ peer.loopback }} send-community extended
+{% endfor %}
+   address-family vpn-ipv4
+{% for peer in peers.values() %}
+      neighbor {{ peer.loopback }} activate
+{% endfor %}

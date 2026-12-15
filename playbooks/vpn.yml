@@ -1,0 +1,38 @@
+---
+- name: Construire le plan de contrôle VPNv4
+  hosts: "clab-netops-p1:clab-netops-pe-*"
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Établir les sessions MP-BGP entre P1 et ses trois clients
+      arista.eos.eos_config:
+        src: ../templates/vpnv4.j2
+        save_when: changed
+
+- name: Raccorder les filiales sur les PE
+  hosts: "clab-netops-pe-*"
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    local_sites: "{{ fabric.sites | selectattr('pe','equalto',node) | list }}"
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Créer les VRF et y déplacer les interfaces avec leur IP
+      arista.eos.eos_config:
+        src: ../templates/pe.j2
+        replace: block
+        save_when: changed
+
+- name: Publier chaque LAN depuis son CE
+  hosts: "clab-netops-ce-*"
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    site: "{{ fabric.sites | selectattr('id','equalto',node[3:]) | first }}"
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Activer eBGP et annoncer le LAN du site
+      arista.eos.eos_config:
+        src: ../templates/ce.j2
+        save_when: changed

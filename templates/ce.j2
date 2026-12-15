@@ -1,0 +1,4 @@
+router bgp {{ site.ce_as }}
+   router-id {{ site.ce_loopback }}
+   neighbor {{ site.pe_ce[0].split('/')[0] }} remote-as {{ fabric.provider_as }}
+   network {{ site.lan }}
