@@ -1,0 +1,9 @@
+---
+ansible_connection: ansible.netcommon.httpapi
+ansible_network_os: arista.eos.eos
+ansible_httpapi_use_ssl: true
+ansible_httpapi_port: 443
+ansible_httpapi_validate_certs: true
+ansible_httpapi_ca_path: "{{ playbook_dir }}/../clab-netops/{{ node }}/ssl/ca.crt"
+ansible_httpapi_use_proxy: false
+node: "{{ inventory_hostname | regex_replace('^clab-netops-', '') }}"

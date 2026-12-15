@@ -1,0 +1,26 @@
+---
+- name: Contrôler les neuf équipements par eAPI HTTPS
+  hosts: arista_ceos
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Lire la version et le nom du routeur
+      arista.eos.eos_command:
+        commands:
+          - command: show version
+            output: json
+          - command: show hostname
+            output: json
+      register: api
+      retries: 8
+      delay: 3
+      until: api is succeeded
+    - name: Comparer le résultat à la topologie
+      ansible.builtin.assert:
+        that:
+          - groups.arista_ceos | length == 9
+          - groups.linux | length == 4
+          - api.stdout[1].hostname == node
+          - api.stdout[0].version.startswith('4.36.1F')
+        success_msg: "{{ node }} · {{ ansible_host }} · EOS {{ api.stdout[0].version }}"

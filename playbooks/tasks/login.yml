@@ -1,0 +1,6 @@
+---
+- name: Remplacer les identifiants par défaut de Containerlab en mémoire
+  ansible.builtin.set_fact:
+    ansible_user: netopsapi
+    ansible_password: "{{ lookup('ansible.builtin.file', '~/.config/netops/eapi') | trim }}"
+  no_log: true
