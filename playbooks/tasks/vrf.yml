@@ -1,0 +1,22 @@
+---
+- name: Attendre la route locale et la route distante par tunnel LDP
+  arista.eos.eos_command:
+    commands:
+      - "show ip route vrf {{ site.tenant }}"
+      - "show mpls route"
+  register: table
+  until:
+    - "'LDP tunnel index' in table.stdout[0]"
+    - "'B E' in table.stdout[0] and 'B I' in table.stdout[0]"
+    - "('via I, ipv4, vrf ' ~ site.tenant) in table.stdout[1]"
+  retries: 10
+  delay: 3
+- name: Vérifier les LAN importés et exclure toute route de l’autre filiale
+  ansible.builtin.assert:
+    that:
+      - "(candidate.lan in table.stdout[0]) == (candidate.tenant == site.tenant)"
+      - "'Gateway of last resort is not set' in table.stdout[0]"
+  loop: "{{ fabric.sites }}"
+  loop_control:
+    loop_var: candidate
+    label: "{{ site.tenant }} → {{ candidate.lan }}"

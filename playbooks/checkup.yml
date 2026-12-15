@@ -1,0 +1,92 @@
+---
+- import_playbook: access.yml
+
+- name: Vérifier le cœur et les labels de transport
+  hosts: "clab-netops-p*"
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    peers: "{{ 4 if node in fabric.core else 2 }}"
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Exiger les voisins FULL et les quatre loopbacks OSPF
+      arista.eos.eos_command:
+        commands: [show ip ospf neighbor, show ip route ospf]
+      register: igp
+      until:
+        - igp.stdout[0].count('FULL') == peers
+        - igp.stdout[1].count('10.255.0.') == 4
+      retries: 10
+      delay: 3
+    - name: Vérifier LDP et les labels MPLS installés
+      arista.eos.eos_command:
+        commands: [show mpls ldp neighbor, show mpls ldp bindings, show mpls route]
+      register: transport
+      until:
+        - "transport.stdout[0].count('State: oper') == peers"
+        - transport.stdout[1].count('Local binding') >= 5
+        - transport.stdout[2].count('via M,') >= 4
+      retries: 10
+      delay: 3
+
+- name: Vérifier le plan de contrôle VPN
+  hosts: clab-netops-p1
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Attendre trois sessions et quatre routes clientes sur le réflecteur
+      arista.eos.eos_command:
+        commands: [show bgp vpn-ipv4 summary, show bgp vpn-ipv4 detail]
+      register: rr
+      until:
+        - rr.stdout[0].count('Estab') == 3
+        - rr.stdout[1].count('Received from a RR-client') == 4
+        - rr.stdout[1].count('Remote MPLS label') == 4
+      retries: 24
+      delay: 3
+    - name: Valider chaque association préfixe, RD et RT
+      ansible.builtin.assert:
+        that:
+          - "('IPv4 prefix ' ~ item.lan ~ ', Route Distinguisher: ' ~ rd) in rr.stdout[1]"
+          - "('Route-Target-AS:' ~ rt) in rr.stdout[1].split('IPv4 prefix ' ~ item.lan)[1].split('BGP routing table entry')[0]"
+      vars:
+        rt: "{{ fabric.tenants[item.tenant].rt }}"
+        rd: "{{ fabric.pes[item.pe].loopback }}:{{ rt.split(':')[1] }}"
+      loop: "{{ fabric.sites }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+- name: Examiner les tables de transfert par filiale
+  hosts: "clab-netops-pe-*"
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Attendre les voisins eBGP de chaque PE
+      arista.eos.eos_command:
+        commands: [show ip bgp summary vrf all]
+      register: border
+      until: border.stdout[0].count('Estab') == fabric.sites | selectattr('pe','equalto',node) | list | length
+      retries: 10
+      delay: 3
+    - name: Contrôler chaque raccordement et chaque tunnel
+      ansible.builtin.include_tasks: tasks/vrf.yml
+      loop: "{{ fabric.sites | selectattr('pe','equalto',node) | list }}"
+      loop_control:
+        loop_var: site
+        label: "{{ site.id }}"
+
+- name: Tester les flux sur eth1 après validation de toutes les tables
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Exiger quatre succès internes puis huit refus croisés
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/../scripts/traffic.py"]
+      register: matrix
+      changed_when: false
+    - ansible.builtin.debug:
+        var: matrix.stdout_lines

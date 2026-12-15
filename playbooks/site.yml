@@ -1,0 +1,4 @@
+---
+- import_playbook: access.yml
+- import_playbook: core.yml
+- import_playbook: vpn.yml
