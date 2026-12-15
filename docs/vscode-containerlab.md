@@ -664,7 +664,8 @@ guide ne signifie pas que tous les postes du groupe sont déjà configurés.
 - [Câblage des quinze liens](cablage.md) : interfaces et IP des équipements.
 - [Procédure de déploiement](deploiement.md) : à utiliser par la personne chargée de créer ou reconstruire le labo.
 - [Environnement des VM](environnement-vm.md) : ressources et logiciels.
-- [Dernier bilan réseau versionné](tests/ospf-after-vscode-summary.json) : campagne complète réussie du socle.
+- [Bilan du service MPLS L3VPN](tests/service-l3vpn.json) avec durées, sessions, labels et trafic.
+- [Ancienne campagne du socle](tests/ospf-after-vscode-summary.json) avec les contrôles IP et OSPF.
 
 Références officielles : [VS Code Remote SSH](https://code.visualstudio.com/docs/remote/ssh),
 [extension Containerlab](https://containerlab.dev/manual/gui/vsc-extension/),

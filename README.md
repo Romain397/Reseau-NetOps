@@ -1,10 +1,17 @@
 # Reseau-NetOps
 
-Phase du jour : déployer le laboratoire, configurer les interfaces et les loopbacks,
-puis activer OSPF area 0 après réussite des tests de base.
+**PoC MPLS L3VPN sur Arista cEOS** — La filiale A relie Paris à Avignon et la
+filiale B relie Paris à Bordeaux. Les quatre trajets au sein des filiales
+fonctionnent. Les huit trajets croisés restent sans réponse et les tables
+des VRF ne contiennent aucun LAN de l’autre filiale.
 
-**État validé le 6 novembre 2026 : déployé sur LAB, 91/91 contrôles réussis.**
-Voir [le journal et les preuves](docs/journal-2026-11-06.md).
+**Reconstruction vérifiée en 8 min 38 s pour les deux intranets ensemble**,
+sauvegarde, suppression, déploiement et tests compris, images déjà présentes sur LAB.
+
+Commencer par le [suivi J1 et J2](docs/suivi-j1-j2.md) pour comprendre le
+chemin d’un paquet, puis suivre la [procédure de reconstruction](docs/reconstruction.md)
+pour reproduire le service. Le [journal du socle](docs/journal-2026-11-06.md)
+conserve les 91 premiers contrôles IP et OSPF.
 
 **Pour rejoindre le laboratoire depuis un nouveau PC :** suivre le
 [guide guidé du groupe pour Containerlab et VS Code](docs/vscode-containerlab.md).
@@ -33,38 +40,37 @@ conteneurs reste une étape ultérieure.
 | [Journal du jour](docs/journal-2026-11-06.md) | Preuves | Résultats réellement recueillis |
 | [Environnement des deux VM](docs/environnement-vm.md) | Infrastructure | État fourni et contrôles SSH |
 | [Guide du groupe : Containerlab et VS Code](docs/vscode-containerlab.md) | Accès et utilisation | Installation du client, VPN, SSH, premiers tests et dépannage |
-| [Inventaire Ansible](inventory/hosts.yml) | Phase future | Deux VM et 13 équipements |
-| [Template Jinja2](templates/eos.cfg.j2) | Base | Interfaces, management et loopbacks |
+| [Inventaire de référence](inventory/hosts.yml) | Adressage | Deux VM et 13 équipements |
+| [Playbooks](playbooks/) | Provisionnement | Inventaire Containerlab, eAPI HTTPS et contrôle du service |
+| [Gabarits Jinja2](templates/) | Configuration | Base, OSPF, LDP, VPNv4, VRF et eBGP |
 | [Feuille de route](docs/feuille-de-route.md) | Projet complet | Conception L3VPN et étapes futures |
 
 ## Exécution sur LAB
 
-Depuis `/home/NetOps/Reseau-NetOps`, avec Python, PyYAML et Jinja2 disponibles :
+Depuis le terminal Linux de LAB, pour consulter un laboratoire existant
+sans interrompre le groupe, lancer les commandes suivantes.
 
 ```sh
+cd ~/Reseau-NetOps
+export PATH="$HOME/.local/bin:$PATH"
 python3 scripts/prepare.py --check
-bash scripts/deploy.sh
-python3 scripts/verify.py
-python3 scripts/enable_ospf.py
-# Après convergence OSPF :
-python3 scripts/verify.py --ospf
+ansible-inventory --graph
+ansible-playbook playbooks/checkup.yml
 ```
 
-`enable_ospf.py` exige la réussite des tests de base avant de modifier les P/PE.
-`configs/base/` contient les neuf configurations de démarrage ; `configs/ospf/`
-contient les commandes pour les cinq routeurs du backbone.
-
-Les configurations de base n'activent aucun service d'administration distant.
-Accès immédiat depuis LAB : `docker exec -it clab-netops-p1 Cli`.
-La VRF MGMT sépare le management Docker des données. Les VRF clientes,
-LDP, MP-BGP VPNv4, eBGP, l'automatisation Ansible et la supervision restent
-les prochaines étapes. Les hosts ne communiquent pas encore entre sites.
+Pour provisionner une instance absente, utiliser `bash scripts/rebuild.sh`.
+Sur une instance déjà amorcée, `ansible-playbook playbooks/site.yml` applique
+le service. Le contrôle `checkup.yml` s’arrête à la première couche défaillante.
+Le mode de reconstruction avec suppression est réservé aux essais coordonnés
+du groupe. Les scripts historiques d’activation OSPF restent disponibles
+pour comprendre la première phase.
 
 Modifier `data/fabric.yml`, puis lancer `python3 scripts/prepare.py` pour
 régénérer les fichiers. Un rendu ne modifie pas les routeurs en fonctionnement.
 Les sorties brutes sont dans `reports/`, ignoré par Git ; versionner un bilan
 sans secrets dans `docs/`. Les mots de passe et images cEOS restent hors du dépôt.
 
-Les IP des deux VM proviennent des sorties `ip a` de l'utilisateur et sont
-dynamiques. Les IP des 13 équipements ont été appliquées au laboratoire. L'inventaire
-comprend donc 15 entrées : deux VM d'infrastructure et 13 équipements réseau.
+Les VM utilisent DHCP. Ansible cible les équipements depuis LAB grâce à
+`clab-netops/ansible-inventory.yml`, régénéré à chaque déploiement.
+Les sauvegardes, l’inventaire généré et les secrets restent hors de Git.
+La supervision gNMI, gNMIc, Prometheus et Grafana reste à réaliser.

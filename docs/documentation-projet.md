@@ -1,6 +1,7 @@
 # PoC MPLS L3VPN — documentation du projet depuis son démarrage
 
-**État de référence : dernière campagne réseau validée.**
+**Le service MPLS L3VPN relie les sites de chaque filiale.** Voir le
+[suivi J1 et J2](suivi-j1-j2.md) et la [procédure de reconstruction](reconstruction.md).
 
 **Dépôt : [Romain397/Reseau-NetOps](https://github.com/Romain397/Reseau-NetOps).**
 
@@ -9,9 +10,10 @@ fichiers, les contrôles des VM, le déploiement, les configurations, les tests,
 l'accès depuis VS Code et le versionnement Git. Il s'appuie sur l'historique
 du dépôt, les configurations exportées et les bilans de tests conservés.
 
-Le résultat acquis est une **base réseau IP et OSPF fonctionnelle :
-13 conteneurs, 15 liens et 91 contrôles réussis**. Le service MPLS L3VPN
-complet constitue la suite du projet : il n'est pas encore opérationnel.
+La première phase a validé le socle IP et OSPF avec 13 conteneurs, 15 liens
+et 91 contrôles réussis. La phase suivante a ajouté Ansible, MPLS, LDP,
+VPNv4, les VRF clientes et eBGP. Les sections 6 à 10 retracent la première
+phase. Les sections 11 et 12 présentent les procédures et le bilan actuels.
 
 ## 1. Besoin initial et objectifs
 
@@ -56,10 +58,18 @@ mettre en place les fonctions clientes et MPLS.
 | 12 | Nouvelle validation après configuration de VS Code et mise à jour : 91/91 contrôles réussis | `ospf-after-vscode-summary.json` |
 | 13 | Documentation de l'accès distant et vérification détaillée des versions dans pipx | `ef9e680` |
 | 14 | Ajout du guide pratique, push GitHub jusqu'à `4b33035`, puis mise à jour des copies LAB et TOOLS | Branche `main` synchronisée à la clôture de cette étape |
+| 15 | Guide du groupe et ouverture de TopoViewer par double-clic dans Running Labs | `0935972`, `b9e0c57` |
+| 16 | Sauvegarde privée et suppression limitée au laboratoire netops, référence Linux figée par empreinte | `cd8b01f` |
+| 17 | Inventaire Containerlab, certificat par équipement et lecture eAPI des neuf versions | `18f18fe` |
+| 18 | OSPF puis LDP pilotés par Ansible sur les cinq P et PE | `eeb18fe` |
+| 19 | P1 réflecteur, quatre RD, deux RT et quatre voisins eBGP, premiers pings intersites | `e109fb8` |
+| 20 | Vérification Ansible par couche, matrice des douze trajets et reconstruction chronométrée | `e2cbef4` |
+| 21 | Retour des deux intranets en 8 min 38 s, quatre trajets autorisés, huit refus croisés, capture des labels et second passage Ansible sans changement | [Bilan du service](tests/service-l3vpn.json) |
+| 22 | Adaptation des pings PE–CE aux VRF et du guide VS Code, 91 contrôles réussis | `beccf86` |
 
-Le temps de déploiement mesuré,
-environ **4 minutes 12 secondes**, concerne le laboratoire complet. Il ne
-valide pas encore le critère de durée d'un service L3VPN par intranet.
+Les **4 minutes 12 secondes** du premier déploiement concernent uniquement
+la création du socle. Le [suivi du service](suivi-j1-j2.md) distingue cette
+mesure du cycle complet des deux intranets.
 
 ## 3. Environnement fourni et répartition des rôles
 
@@ -162,9 +172,9 @@ flowchart TB
   P1 ---|OSPF area 0| P2
 ```
 
-Ce schéma représente le câblage et OSPF réalisés. Les CE et hosts ne
-participent pas à l'OSPF du backbone. Le rôle Route Reflector prévu pour P1
-ne sera actif qu'après configuration de MP-BGP ; il ne l'est pas à ce stade.
+Les sept liens OSPF du schéma portent aussi LDP. Les trois PE établissent
+leurs sessions VPNv4 vers la loopback de P1, réflecteur du réseau.
+Les CE utilisent eBGP sur leurs liens vers les PE.
 
 ### 4.1 Management et loopbacks des 13 équipements
 
@@ -204,8 +214,8 @@ Loopback0 comme source, sans détour par le management.
 
 Les hosts disposent d'une interface eth1 pour leur LAN et de routes vers
 les trois autres LAN via leur CE. Leur route de management demeure sur
-eth0. La présence de ces routes ne suffit pas à assurer les échanges
-intersites : le service L3VPN reste à configurer.
+eth0. Les essais utilisent eth1 pour tester le chemin client à travers les
+CE et les PE. Le CE apprend le LAN distant de sa filiale par eBGP.
 
 ### 4.3 Les 15 liens avec leurs adresses
 
@@ -279,9 +289,10 @@ les fragments OSPF et le tableau de câblage. Il contrôle aussi les nombres
 de nœuds et de liens, les adresses, les chevauchements de sous-réseaux,
 la réutilisation des interfaces, la connexité et la cohérence de l'inventaire.
 
-L'inventaire Ansible contient **15 entrées** : les deux VM et les
-13 équipements réseau. Ses paramètres eAPI décrivent une connexion future ;
-ils ne démontrent pas un accès eAPI fonctionnel à ce stade.
+L’inventaire de référence `inventory/hosts.yml` contient les deux VM et les
+13 équipements réseau. Pour exécuter les playbooks, `ansible.cfg` utilise
+les 13 entrées générées dans `clab-netops/ansible-inventory.yml`.
+Les playbooks se trouvent dans `playbooks/`, leurs gabarits dans `templates/`.
 
 Les configurations de base et les snapshots ont des fonctions distinctes :
 les premières servent à un premier démarrage ; les seconds décrivent l'état
@@ -326,9 +337,9 @@ de leurs interfaces de données. Ces interfaces utilisent `no switchport`
 et sont administrativement activées.
 
 Une route par défaut propre à MGMT pointe vers `172.31.255.1`.
-Les réseaux de données sont configurés dans la table globale. Les VRF
-clientes TENANT_1 et TENANT_2 ne sont pas encore créées ; les interfaces
-PE-CE devront donc être adaptées lors de la mise en place de la L3VPN.
+Au démarrage, les réseaux de données sont dans la table globale.
+Le playbook VPN crée ensuite TENANT_1 et TENANT_2 et réapplique les IP
+des interfaces PE–CE après leur rattachement à la bonne VRF.
 
 ## 7. OSPF area 0 et sauvegardes
 
@@ -359,7 +370,7 @@ Les fragments terminent par `write memory`. Les neuf configurations
 actives ont ensuite été exportées par `snapshot.py` dans
 `configs/snapshots/`, après un contrôle de présence d'éléments potentiellement
 sensibles. Le script refuse l'export si un tel élément est détecté.
-Ces exports ne remplacent pas un test de redémarrage complet, qui reste à faire.
+Ces exports historiques précèdent l’automatisation du service et l’ajout des comptes eAPI.
 
 ## 8. Vérifications et preuves conservées
 
@@ -501,6 +512,7 @@ Dans le terminal Linux de LAB :
 cd /home/NetOps/Reseau-NetOps
 git status
 containerlab inspect -t topology.yml
+~/.local/bin/ansible-playbook playbooks/checkup.yml
 python3 scripts/verify.py --ospf
 docker exec -it clab-netops-p1 Cli
 ```
@@ -515,7 +527,7 @@ ping 10.255.0.11 source Loopback0 repeat 3
 exit
 ```
 
-### 11.2 Premier démarrage d'une nouvelle instance
+### 11.2 Premier démarrage du service complet
 
 La séquence suivante s'applique à un laboratoire neuf disposant des images
 et dépendances nécessaires. Le laboratoire déjà actif n'a pas besoin d'être
@@ -524,32 +536,26 @@ redéployé pour être consulté.
 ```sh
 cd /home/NetOps/Reseau-NetOps
 python3 scripts/prepare.py --check
-bash scripts/deploy.sh
-# Attendre que les CLI EOS soient prêts.
-python3 scripts/verify.py
-python3 scripts/enable_ospf.py
-# Après convergence OSPF :
-python3 scripts/verify.py --ospf
+bash scripts/rebuild.sh
 ```
 
-`configs/base/` ne contient pas OSPF. Un premier déploiement neuf doit donc
-être suivi de l'activation OSPF. L'exécution du script ne dispense pas de
-vérifier les sorties et le code de retour des tests.
+La [procédure de reconstruction](reconstruction.md) précise comment repartir
+d’un laboratoire existant et où lire les mesures de durée.
 
 ### 11.3 Conservation d'un changement
 
-Après une modification des routeurs, depuis LAB :
+Après une modification des variables ou gabarits, depuis LAB, en coordination
+avec le groupe, appliquer la configuration puis contrôler les résultats.
 
 ```sh
-containerlab save -t topology.yml
-python3 scripts/snapshot.py
-git diff -- configs/snapshots
+~/.local/bin/ansible-playbook playbooks/site.yml
+~/.local/bin/ansible-playbook playbooks/checkup.yml
+git diff -- data playbooks templates
 ```
 
-La sauvegarde dans EOS assure la persistance de la configuration du routeur ;
-l'export et le commit Git assurent sa traçabilité dans le projet.
-Examiner les différences, mettre à jour la documentation concernée et
-versionner uniquement les fichiers attendus.
+Les tâches de configuration enregistrent leurs changements dans EOS.
+Les sauvegardes contenant des secrets restent sur LAB. L’ancien script
+d’export refuse les comptes eAPI. Versionner les sources et bilans expurgés.
 
 `Destroy`, `Redeploy` et `--reconfigure` peuvent interrompre le laboratoire
 ou écraser des configurations. Ils ne sont pas nécessaires à la lecture
@@ -568,31 +574,30 @@ et ne doivent pas être ajoutés à Git.
 | VRF MGMT | Configurée sur les neuf cEOS |
 | OSPF area 0 du backbone | Configuré, sept adjacences FULL, routes et pings vérifiés |
 | Scripts Python et shell de préparation / tests | Réalisés et utilisés |
-| Ansible | Installé sur LAB ; inventaire préparé ; aucun playbook de provisionnement réseau exécuté |
+| Ansible | Neuf cEOS administrés via eAPI HTTPS depuis LAB avec validation des certificats |
 | VS Code Remote SSH et extension Containerlab | Configurés ; affichage des treize équipements vérifié |
 | Sauvegardes, preuves et publication GitHub | Réalisées pour le socle et son guide |
-| LDP et transport MPLS | À configurer et à tester |
-| VRF clientes, RD et RT | Conçus, non configurés |
-| MP-BGP VPNv4 et Route Reflector sur P1 | Conçus, non configurés |
-| eBGP PE-CE | Conçu, non configuré |
-| Communications intersites des filiales | À réaliser et à tester après configuration du service |
-| Isolation entre filiales | À démontrer après fonctionnement des communications autorisées |
-| Accès eAPI / gNMI et management depuis TOOLS | À préparer, avec authentification, certificats, routage et filtrage |
+| LDP et transport MPLS | Sept sessions et tables de labels vérifiées |
+| VRF clientes, RD et RT | Quatre instances, quatre RD et deux RT |
+| MP-BGP VPNv4 et Route Reflector sur P1 | Trois sessions, quatre préfixes annoncés |
+| eBGP PE-CE | Quatre sessions établies |
+| Communications intersites des filiales | Quatre directions validées sur eth1 |
+| Isolation entre filiales | Huit tests croisés sans réponse et vérification des LAN dans les VRF |
+| gNMI et supervision depuis TOOLS | À préparer pour la branche observabilité |
 | Nautobot sur TOOLS | Conteneurs présents mais arrêtés au relevé ; aucune intégration réseau réalisée |
 | Supervision gnmic / Prometheus / Grafana | À mettre en place |
-| Tests de coupure et de redémarrage complet | Non réalisés |
-| Chronométrage du service par intranet | À définir et à mesurer |
+| Test de coupure pendant le trafic | À réaliser |
+| Reconstruction et chronométrage | Voir le [suivi du cycle complet](suivi-j1-j2.md) |
 
-Les conventions futures conservées dans la conception sont l'AS opérateur
+Le service utilise l'AS opérateur
 **65000**, les RT **65000:100** et **65000:200**, ainsi que les AS CE
-**65101, 65102, 65201 et 65202**. Les RD proposés utilisent la loopback
-du PE avec l'identifiant 100 ou 200. Ces valeurs ne doivent pas être
-présentées comme des sessions BGP ou des VRF déjà opérationnelles.
+**65101, 65102, 65201 et 65202**. Les RD utilisent la loopback
+du PE avec l'identifiant 100 ou 200.
 
 La double connexion des PE offre des chemins possibles de repli, mais la
 résilience effective n'a pas encore été mesurée par coupure de lien. Le
-Route Reflector prévu reste unique et chaque site dispose d'un seul CE
-et d'un seul PE d'accès. L'isolation finale des clients reste à démontrer.
+Route Reflector reste unique et chaque site dispose d'un seul CE
+et d'un seul PE d'accès. Les contrôles d’isolation portent sur les LAN du PoC.
 
 ## 13. Sources et documents complémentaires
 
@@ -607,7 +612,7 @@ et d'un seul PE d'accès. L'isolation finale des clients reste à démontrer.
 | [Source d'adressage](../data/fabric.yml) | Variables utilisées pour générer le laboratoire |
 | [Topologie déployée](../topology.yml) | Déclaration des treize conteneurs et quinze liens |
 | [Configurations actives exportées](../configs/snapshots/) | État EOS relevé après activation OSPF |
-| [Bilans JSON](tests/) | Résultats détaillés des trois campagnes réussies |
+| [Bilans JSON](tests/) | Trois campagnes du socle et preuves du service MPLS L3VPN |
 | [Historique Git](https://github.com/Romain397/Reseau-NetOps/commits/main/) | Révisions et évolution des fichiers |
 
 Références officielles déjà utilisées par le projet :

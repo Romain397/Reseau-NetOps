@@ -1,5 +1,10 @@
 # Déployer la phase de base sur LAB
 
+> Document historique de la première phase IP et OSPF. Pour le service
+> MPLS L3VPN actuel, utiliser la [reconstruction complète](reconstruction.md)
+> et le [suivi des tests](suivi-j1-j2.md). Les exports bruts des configurations
+> eAPI sont volontairement exclus du dépôt.
+
 ## Répartition et arborescence
 
 Copie de travail Git sur TOOLS, copie d'exécution sur LAB, sous
