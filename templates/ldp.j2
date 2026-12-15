@@ -1,0 +1,10 @@
+mpls ip
+mpls ldp
+   interface disabled default
+   router-id interface Loopback0
+   transport-address interface Loopback0
+   no shutdown
+{% for port in ports + ['Loopback0'] %}
+interface {{ port }}
+   mpls ldp interface
+{% endfor %}

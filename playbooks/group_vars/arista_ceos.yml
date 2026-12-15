@@ -1,5 +1,7 @@
 ---
 ansible_connection: ansible.netcommon.httpapi
+ansible_become: true
+ansible_become_method: enable
 ansible_network_os: arista.eos.eos
 ansible_httpapi_use_ssl: true
 ansible_httpapi_port: 443

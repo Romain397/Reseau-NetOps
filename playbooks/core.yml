@@ -1,0 +1,32 @@
+---
+- name: Construire le transport entre les P et PE
+  hosts: "clab-netops-p*"
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    provider: "{{ fabric.core | combine(fabric.pes) }}"
+    ports: "{{ fabric.backbone | map(attribute='endpoints') | flatten | select('match', '^' ~ node ~ ':') | map('split', ':') | map('last') | list }}"
+  tasks:
+    - ansible.builtin.import_tasks: tasks/login.yml
+    - name: Activer OSPF sur les liens opérateur et annoncer la loopback passive
+      arista.eos.eos_config:
+        src: ../templates/ospf.j2
+        save_when: changed
+    - name: Attendre les adjacences OSPF avant LDP
+      arista.eos.eos_command:
+        commands: [show ip ospf neighbor]
+      register: ospf
+      until: ospf.stdout[0].count('FULL') == ports | length
+      retries: 20
+      delay: 3
+    - name: Distribuer les labels uniquement dans le cœur
+      arista.eos.eos_config:
+        src: ../templates/ldp.j2
+        save_when: changed
+    - name: Attendre toutes les sessions LDP
+      arista.eos.eos_command:
+        commands: [show mpls ldp neighbor]
+      register: ldp
+      until: "ldp.stdout | default(['']) | first | regex_findall('State: oper') | length == ports | length"
+      retries: 20
+      delay: 3

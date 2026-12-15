@@ -1,0 +1,14 @@
+{% for port in ports %}
+interface {{ port }}
+   ip ospf network point-to-point
+   ip ospf area 0.0.0.0
+{% endfor %}
+interface Loopback0
+   ip ospf area 0.0.0.0
+router ospf 1
+   router-id {{ provider[node].loopback }}
+   passive-interface default
+{% for port in ports %}
+   no passive-interface {{ port }}
+{% endfor %}
+   max-lsa 12000
