@@ -409,10 +409,23 @@ Laisser une campagne se terminer avant d'en lancer une autre. Les résultats
 sont écrits dans `reports/` sur LAB. Si un test échoue, relever la commande,
 le nom de l'équipement et l'erreur, puis consulter la section dépannage.
 
-Les hosts de sites différents ne communiquent pas encore : les VRF clientes,
-LDP et MP-BGP/eBGP restent les prochaines étapes. Ce résultat est cohérent
-avec le périmètre actuel. `running` confirme l'état du conteneur ; les tests
-vérifient en plus le réseau IP et OSPF.
+Pour tester le service L3VPN, lancer sur LAB depuis le dépôt
+`~/.local/bin/ansible-playbook playbooks/checkup.yml`. Le résultat attendu est
+`failed=0` et `unreachable=0` pour chaque équipement et localhost.
+
+Pour voir la différence depuis Paris, ouvrir le terminal de **host-a-par**.
+
+```sh
+ping -I eth1 -c 3 -W 2 10.10.20.10
+ping -I eth1 -c 3 -W 2 10.20.20.10
+```
+
+Le premier ping vers Avignon doit recevoir trois réponses. Le second
+vers Bordeaux doit rester sans réponse, car cette adresse appartient à B.
+Sur **pe-par**, comparer `show ip route vrf TENANT_1` et
+`show ip route vrf TENANT_2`. Chaque table doit contenir seulement les deux
+LAN de sa filiale et le réseau de raccordement local. Le [suivi du service](suivi-j1-j2.md)
+explique les labels visibles dans ces routes.
 
 ## 12. Travailler ensemble et conserver les changements
 
@@ -438,21 +451,21 @@ enable
 write memory
 ```
 
-Depuis le **terminal Linux de LAB**, il est aussi possible de sauvegarder
-l'ensemble des routeurs, puis d'exporter les configurations :
+Pour conserver une évolution du service, modifier les données ou le gabarit
+avec l’intégrateur. Après validation, depuis le terminal Linux de LAB, lancer
 
 ```sh
 cd /home/NetOps/Reseau-NetOps
-containerlab save -t topology.yml
-python3 scripts/snapshot.py
-git diff -- configs/snapshots
+~/.local/bin/ansible-playbook playbooks/site.yml
+~/.local/bin/ansible-playbook playbooks/checkup.yml
+git diff -- data templates playbooks
 git status
 ```
 
-La sauvegarde dans EOS et le commit Git sont deux opérations différentes.
-Le script d'export refuse les configurations contenant des éléments
-potentiellement sensibles. L'intégrateur examine les différences, puis
-crée le commit et effectue le push avec ses droits GitHub.
+Les configurations actives contiennent maintenant des données d’authentification.
+Le refus de `snapshot.py` est donc normal. Conserver les anciens exports
+du socle comme référence historique. Ne pas publier `clab-netops/`, les secrets
+ou les sauvegardes. L’intégrateur examine les différences avant le commit.
 
 Pour mettre à jour une copie propre du dépôt, après coordination :
 
@@ -502,7 +515,7 @@ parce qu'un membre termine sa séance.
 | Docker répond `permission denied` | `id -nG` sur LAB | Faire vérifier le groupe docker et ouvrir une nouvelle connexion après une correction des droits |
 | Fichier topology.yml sans boutons Containerlab | Le suffixe du fichier n'est pas `.clab.yml` | Utiliser le laboratoire actif dans Running Labs |
 | Attach ouvre bash/sh au lieu d'EOS | Mapping d'attachement pour arista_ceos | Saisir `Cli` et faire vérifier les paramètres distants de la section 8 |
-| Pings intersites en échec | Les tests de base et OSPF réussissent-ils ? | Le service L3VPN reste à configurer ; ne pas confondre ces pings avec le test host-vers-CE |
+| Pings intersites en échec | Les sites appartiennent-ils à la même filiale ? | Utiliser eth1, puis lire le premier échec de checkup.yml si la communication est attendue. |
 | Un test du script échoue | Sortie et journaux `reports/`, nœud concerné | Faire analyser le défaut avant de redéployer ou de modifier le routage |
 
 Les versions validées sur l'installation de référence sont Containerlab

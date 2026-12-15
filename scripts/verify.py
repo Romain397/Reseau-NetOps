@@ -51,13 +51,22 @@ def main():
                 [node['loopback']] + [i['address'].split('/')[0] for i in node['interfaces']]))
         run(f'{name} management', cli(name, 'show running-config interfaces Management0'),
             lambda text, node=node: node['management'] in text and 'vrf MGMT' in text)
+    # Avant J2 le lien est global. Après J2 le PE doit émettre depuis sa VRF.
+    vrfs = {}
+    for name in fabric['pes']:
+        listing = subprocess.check_output(cli(name, 'show vrf'), text=True, timeout=45)
+        for site in fabric['sites']:
+            if site['pe'] == name and site['tenant'] in listing.split():
+                vrfs[(name, site['pe_interface'])] = site['tenant']
     for link in links:
         for index, endpoint in enumerate(link['endpoints']):
             name, interface = endpoint.split(':')
             peer = link['endpoints'][1-index]
             target = str(ipaddress.ip_interface(link['addresses'][1-index]).ip)
             if name in routers:
-                command = cli(name, f'ping {target} source {interface} repeat 3')
+                tenant = vrfs.get((name, interface))
+                context = f'vrf {tenant} ' if tenant else ''
+                command = cli(name, f'ping {context}{target} source {interface} repeat 3')
             else:
                 command = ['docker', 'exec', container(name), 'ping', '-I', interface,
                            '-c', '3', '-W', '2', target]
